@@ -1,6 +1,4 @@
 <?php
-// Bascule de compte en mode aperçu sans connexion (dev uniquement).
-// Hors aperçu, la page n'existe pas.
 require_once __DIR__ . '/inc/auth.php';
 
 if (!apercu_actif()) {

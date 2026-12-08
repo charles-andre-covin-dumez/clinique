@@ -1,15 +1,6 @@
 <?php
-// Requêtes métier dont le PÉRIMÈTRE dépend du profil. Isolées ici pour
-// que la page de recette puisse vérifier le filtrage sans passer par
-// l'écran.
 require_once __DIR__ . '/bdd.php';
 
-/**
- * Pré-admissions visibles par l'utilisateur :
- *   - secrétaire médicale, médecin : son service uniquement ;
- *   - administratif : toute la clinique ;
- *   - autres profils : rien.
- */
 function preadmissions_visibles(string $profil, int $id_service): array
 {
     $sql = 'SELECT pa.id_pre_admission, pa.date_hospitalisation_prevue, pa.motif, pa.statut,

@@ -1,6 +1,4 @@
 <?php
-// En-tête / pied communs à tous les écrans.
-
 function entete(string $titre, ?array $u = null, string $fil = ''): void
 {
     ?>

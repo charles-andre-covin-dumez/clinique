@@ -1,5 +1,4 @@
 <?php
-// Écran de connexion (US-01).
 require_once __DIR__ . '/inc/auth.php';
 
 if (utilisateur() !== null) {
@@ -22,13 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lignes = verifier_identifiants($identifiant, $mdp);
         if ($lignes) {
             ouvrir_session($lignes);
+            journaliser('CONNEXION', 'SUCCES', ['identifiant' => $identifiant]);
             header('Location: ' . ($_SESSION['profil_actif'] ? 'accueil.php' : 'choix-profil.php'));
             exit;
         }
-        // Message volontairement identique pour tous les cas de refus :
-        // on ne dit pas quel champ est faux ni si le compte existe (US-01).
         $erreur = 'Identifiant ou mot de passe incorrect, ou compte non autorisé.';
-        // TODO script 06 : journaliser la tentative échouée dans JOURNAL_AUDIT.
+        journaliser('CONNEXION', 'ECHEC', ['identifiant' => $identifiant, 'id_compte' => null]);
     }
 }
 

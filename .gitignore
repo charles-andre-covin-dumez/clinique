@@ -16,3 +16,9 @@ desktop.ini
 
 # Identifiants locaux (BDD, mot de passe des comptes de test)
 test/config.local.php
+
+# Paquet de déploiement serveur SISR (contient config.local.php)
+deploiement/
+
+# Liste des comptes de test (mot de passe en clair)
+liste.txt

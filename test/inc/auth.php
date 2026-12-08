@@ -1,27 +1,14 @@
 <?php
-// =====================================================================
-// Authentification par profil (US-01) — s'appuie sur la vue V_CONNEXION
-// du script 01_structure_socle.sql : si la vue ne renvoie rien, l'accès
-// est refusé (compte inconnu, désactivé, personnel sorti, habilitation
-// suspendue / révoquée / expirée), sans dire pourquoi à l'écran.
-// =====================================================================
 require_once __DIR__ . '/bdd.php';
 require_once __DIR__ . '/droits.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/journal.php';
 
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict']);
 session_start();
 
-// Hash factice : on appelle password_verify() même si l'identifiant
-// n'existe pas, pour que le temps de réponse ne révèle pas quels
-// identifiants existent.
 const HASH_FACTICE = '$2y$12$7TcVb5myUXSn1mSb7cd/gePSDxdjnLP10wHgDERragH891d4VfVxG';
 
-/**
- * Vérifie identifiant + mot de passe.
- * Retourne les lignes de V_CONNEXION (une par profil utilisable),
- * ou un tableau vide si l'accès est refusé.
- */
 function verifier_identifiants(string $identifiant, string $mdp): array
 {
     $req = bdd()->prepare('SELECT * FROM V_CONNEXION WHERE identifiant = ? ORDER BY id_profil');
@@ -34,10 +21,9 @@ function verifier_identifiants(string $identifiant, string $mdp): array
     return ($lignes && $mdp_ok) ? $lignes : [];
 }
 
-/** Ouvre la session après une vérification réussie. */
 function ouvrir_session(array $lignes): void
 {
-    session_regenerate_id(true); // contre la fixation de session
+    session_regenerate_id(true);
     $profils = array_column($lignes, 'libelle_profil');
     $_SESSION = [
         'id_compte'    => (int) $lignes[0]['id_compte'],
@@ -57,11 +43,6 @@ function fermer_session(): void
     session_destroy();
 }
 
-/**
- * Utilisateur connecté, RELU EN BASE à chaque requête : une désactivation
- * ou une révocation faite par la DSI prend effet au clic suivant
- * (US-11 « une révocation prend effet immédiatement »).
- */
 function utilisateur(): ?array
 {
     if (empty($_SESSION['id_compte']) && apercu_actif()) {
@@ -79,13 +60,13 @@ function utilisateur(): ?array
     $req->execute([$_SESSION['id_compte']]);
     $lignes = $req->fetchAll();
 
-    if (!$lignes) {           // droits retirés depuis la connexion
+    if (!$lignes) {
         fermer_session();
         return null;
     }
     $profils = array_column($lignes, 'libelle_profil');
     if ($_SESSION['profil_actif'] !== null && !in_array($_SESSION['profil_actif'], $profils, true)) {
-        $_SESSION['profil_actif'] = null; // le profil choisi a été retiré
+        $_SESSION['profil_actif'] = null;
     }
     $u = $lignes[0];
     unset($u['libelle_profil']);
@@ -94,7 +75,6 @@ function utilisateur(): ?array
     return $u;
 }
 
-/** Page réservée aux utilisateurs connectés ayant choisi un profil. */
 function exiger_connexion(): array
 {
     $u = utilisateur();
@@ -109,14 +89,11 @@ function exiger_connexion(): array
     return $u;
 }
 
-/**
- * Contrôle d'accès d'un écran. Refus en 403 si le profil actif n'est pas
- * autorisé — y compris quand on tape l'URL à la main (US-05, US-10).
- */
 function exiger_page(string $code_page): array
 {
     $u = exiger_connexion();
     if (!peut_acceder($u['profil_actif'], $code_page)) {
+        journaliser('ACCES_ECRAN', 'REFUS', ['type_objet' => $code_page]);
         http_response_code(403);
         entete('Accès refusé', $u);
         $titre = PAGES[$code_page]['titre'] ?? $code_page;
@@ -130,11 +107,6 @@ function exiger_page(string $code_page): array
     return $u;
 }
 
-// ---------------------------------------------------------------------
-// Aperçu sans connexion (config.php : APERCU_SANS_CONNEXION).
-// On passe quand même par V_CONNEXION : un compte de refus (t.petit…)
-// n'ouvre rien, et les droits par profil restent ceux de la base.
-// ---------------------------------------------------------------------
 function apercu_actif(): bool
 {
     return MODE_TEST && APERCU_SANS_CONNEXION;
@@ -152,7 +124,6 @@ function ouvrir_session_apercu(string $identifiant): bool
     return true;
 }
 
-// Comptes proposés dans la barre d'aperçu (identifiant => libellé court).
 const APERCU_COMPTES = [
     'j.martin'   => 'Secrétaire (Chirurgie)',
     's.leroy'    => 'Secrétaire (Neurologie)',
@@ -162,9 +133,6 @@ const APERCU_COMPTES = [
     'm.gousse'   => 'DSI',
 ];
 
-// ---------------------------------------------------------------------
-// Jeton CSRF pour les formulaires (connexion, choix du profil)
-// ---------------------------------------------------------------------
 function jeton_csrf(): string
 {
     if (empty($_SESSION['csrf'])) {

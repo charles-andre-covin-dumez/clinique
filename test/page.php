@@ -1,7 +1,4 @@
 <?php
-// Écrans pas encore développés. Le contrôle d'accès est DÉJÀ actif :
-// un profil non autorisé reçoit un 403, un profil autorisé voit un
-// écran d'attente. On pourra ainsi recetter les droits avant le code.
 require_once __DIR__ . '/inc/auth.php';
 
 $code = $_GET['p'] ?? '';

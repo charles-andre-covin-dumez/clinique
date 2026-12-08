@@ -1,9 +1,4 @@
 <?php
-// Liste des pré-admissions — même écran pour trois profils, avec un
-// périmètre et des colonnes différents :
-//   secrétaire médicale : son service, couverture visible ;
-//   médecin             : son service, couverture MASQUÉE ;
-//   administratif       : toute la clinique, couverture visible.
 require_once __DIR__ . '/inc/auth.php';
 require_once __DIR__ . '/inc/donnees.php';
 
@@ -47,12 +42,6 @@ foreach ($lignes as $l) {
       : 'Service ' . e($u['libelle_service']) . ' uniquement' ?>
   &middot; <?= count($lignes) ?> dossier(s)
 </p>
-
-<div class="rgpd">
-  <strong>RGPD &mdash;</strong> données personnelles de patients. Aucune donnée du volet médical n'apparaît dans cette liste.
-  <?php if (!$voit_couverture): ?>La couverture (mutuelle) est réservée au secrétariat et au département administratif.<?php endif; ?>
-  Les consultations seront journalisées (script 06).
-</div>
 
 <section class="carte">
   <?php if (!$lignes): ?>

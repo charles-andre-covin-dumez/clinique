@@ -1,13 +1,4 @@
 <?php
-// =====================================================================
-// Recette automatique des utilisateurs de test — OUTIL DE DÉVELOPPEMENT
-// (inaccessible si MODE_TEST = false). À ne pas déployer en production.
-//
-// Les résultats ATTENDUS sont écrits ici à la main, à partir de la
-// matrice des rôles (document de découpage) et du jeu d'essai, et NON
-// recopiés depuis inc/droits.php : sinon le code se validerait lui-même.
-// Chaque ligne = un test de la future fiche de recette (mission 5).
-// =====================================================================
 require_once __DIR__ . '/inc/auth.php';
 require_once __DIR__ . '/inc/donnees.php';
 
@@ -16,9 +7,6 @@ if (!MODE_TEST) {
     exit;
 }
 
-// ---------------------------------------------------------------------
-// 1. Connexion : identifiant, mot de passe, profils attendus
-// ---------------------------------------------------------------------
 $cas_connexion = [
     ['j.martin',   MDP_TEST, ['SECRETAIRE_MEDICALE'],         'Secrétaire médicale (Chirurgie)'],
     ['s.leroy',    MDP_TEST, ['SECRETAIRE_MEDICALE'],         'Secrétaire médicale (Neurologie)'],
@@ -39,12 +27,7 @@ $cas_connexion = [
     ['J.MARTIN',   MDP_TEST, ['SECRETAIRE_MEDICALE'],         'Identifiant en majuscules (collation insensible à la casse)'],
 ];
 
-// ---------------------------------------------------------------------
-// 2. Accès aux écrans par profil (matrice des rôles, application 1)
-//    true = accès attendu, false = 403 attendu
-// ---------------------------------------------------------------------
 $matrice = [
-    //                      SECR   MED    CHEF   ADMIN  DSI
     'preadmissions'         => [true,  true,  false, true,  false],
     'nouvelle-preadmission' => [true,  false, false, false, false],
     'volet-medical'         => [false, true,  false, false, false],
@@ -56,10 +39,6 @@ $matrice = [
 ];
 $ordre_profils = ['SECRETAIRE_MEDICALE', 'MEDECIN', 'CHEF_SERVICE', 'ADMINISTRATIF', 'INFORMATICIEN_ADMIN'];
 
-// ---------------------------------------------------------------------
-// 3. Périmètre des données : pré-admissions visibles (id attendus,
-//    d'après 02_jeu_essai_socle.sql : 1,2,5 Chirurgie ; 3 Neuro ; 4 Radio)
-// ---------------------------------------------------------------------
 $cas_perimetre = [
     ['j.martin',   'SECRETAIRE_MEDICALE', 4, [1, 2, 5],       'Secrétaire Chirurgie : son service'],
     ['s.leroy',    'SECRETAIRE_MEDICALE', 2, [3],             'Secrétaire Neurologie : son service'],
@@ -70,9 +49,6 @@ $cas_perimetre = [
     ['m.gousse',   'INFORMATICIEN_ADMIN', 6, [],              'DSI : aucune donnée patient'],
 ];
 
-// ---------------------------------------------------------------------
-// Exécution
-// ---------------------------------------------------------------------
 $resultats = ['connexion' => [], 'acces' => [], 'perimetre' => []];
 $total = $ok = 0;
 $erreur_bdd = null;

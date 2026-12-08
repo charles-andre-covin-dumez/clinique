@@ -1,38 +1,5 @@
--- =====================================================================
--- AP « Pre-admission LPFH » - Groupe Developpeurs (SLAM)
--- 01 - Structure du socle : connexion par profil + creation d'une
---      pre-admission par la secretaire medicale (increment 1, Sprint 3)
--- SGBD cible : MariaDB 10.11
--- Version : v2 du 29/09/2026 (extrait du script complet v1 du 22/09)
--- =====================================================================
--- A EXECUTER DANS LA BASE DEJA SELECTIONNEE (lpfh sur le serveur,
--- clinique en local) : le script ne cree pas la base lui-meme, pour
--- fonctionner avec un compte qui n'a pas le droit CREATE DATABASE.
---
--- Decoupage prevu (un fichier par increment, jamais de modification
--- d'un fichier deja passe sur le serveur : on AJOUTE un fichier) :
---   00_reset.sql                 vide la base (dev uniquement)
---   01_structure_socle.sql       CE FICHIER
---   02_jeu_essai_socle.sql       donnees de test du socle
---   03_...                       volet medical + allergies (Sprint 4)
---   04_...                       validation administrative (Sprint 4)
---   05_...                       chambres, sejours, taux d'occupation
---   06_...                       journal d'audit
--- Les fichiers suivants ajouteront leurs tables et leurs cles
--- etrangeres vers celles-ci (ALTER TABLE ... ADD CONSTRAINT), sans
--- toucher aux tables existantes.
--- =====================================================================
-
 SET NAMES utf8mb4;
 
-
--- =====================================================================
--- 1. REFERENTIELS
--- =====================================================================
-
--- Services de la clinique. type_service distingue les services de soins
--- (proposes a la creation d'une pre-admission) des services support,
--- qui n'accueillent pas de patient mais hebergent du personnel.
 CREATE TABLE SERVICE (
     id_service       INT UNSIGNED NOT NULL AUTO_INCREMENT,
     libelle_service  VARCHAR(50)  NOT NULL,
@@ -41,9 +8,6 @@ CREATE TABLE SERVICE (
     CONSTRAINT uq_service_libelle UNIQUE (libelle_service)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Profils applicatifs. libelle_profil sert de code dans le PHP :
--- SECRETAIRE_MEDICALE, MEDECIN, CHEF_SERVICE, ADMINISTRATIF,
--- INFORMATICIEN_ADMIN.
 CREATE TABLE PROFIL (
     id_profil       INT UNSIGNED NOT NULL AUTO_INCREMENT,
     libelle_profil  VARCHAR(50)  NOT NULL,
@@ -52,7 +16,6 @@ CREATE TABLE PROFIL (
     CONSTRAINT uq_profil_libelle UNIQUE (libelle_profil)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Organismes complementaires.
 CREATE TABLE MUTUELLE (
     id_mutuelle   INT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom_mutuelle  VARCHAR(100) NOT NULL,
@@ -60,15 +23,6 @@ CREATE TABLE MUTUELLE (
     CONSTRAINT uq_mutuelle_nom UNIQUE (nom_mutuelle)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-
--- =====================================================================
--- 2. PERSONNEL, COMPTES ET HABILITATIONS
---    Bloc commun aux deux applications du projet : il ne reference
---    aucune table metier de la pre-admission.
--- =====================================================================
-
--- Fiche d'un membre du personnel. On ne la supprime jamais : on la
--- date en sortie (date_sortie).
 CREATE TABLE PERSONNEL (
     id_personnel    INT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom             VARCHAR(50)  NOT NULL,
@@ -90,10 +44,6 @@ CREATE TABLE PERSONNEL (
 CREATE INDEX ix_personnel_service ON PERSONNEL (id_service);
 CREATE INDEX ix_personnel_nom     ON PERSONNEL (nom, prenom);
 
--- Compte de connexion, separe de PERSONNEL : passer actif a 0 bloque
--- l'acces sans toucher a la fiche. Un membre du personnel a au plus
--- un compte. mot_de_passe_hash contient le resultat de password_hash()
--- en PHP (bcrypt, 60 caracteres) : JAMAIS de mot de passe en clair.
 CREATE TABLE COMPTE (
     id_compte               INT UNSIGNED NOT NULL AUTO_INCREMENT,
     identifiant             VARCHAR(50)  NOT NULL,
@@ -111,10 +61,6 @@ CREATE TABLE COMPTE (
     CONSTRAINT ck_compte_actif       CHECK (actif IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Habilitation : rattache un profil a un membre du personnel pour une
--- periode donnee. Une personne peut en avoir plusieurs (ex. un chef de
--- service est MEDECIN + CHEF_SERVICE). Suspension = droits retires sans
--- supprimer la ligne ; revocation = datee et motivee.
 CREATE TABLE HABILITATION (
     id_habilitation  INT UNSIGNED NOT NULL AUTO_INCREMENT,
     date_debut       DATE         NOT NULL,
@@ -138,13 +84,6 @@ CREATE TABLE HABILITATION (
 CREATE INDEX ix_habilitation_personnel ON HABILITATION (id_personnel, statut);
 CREATE INDEX ix_habilitation_profil    ON HABILITATION (id_profil);
 
-
--- =====================================================================
--- 3. PATIENT ET PRE-ADMISSION
--- =====================================================================
-
--- La regle « date de naissance dans le passe » est controlee en PHP :
--- MariaDB refuse CURRENT_DATE dans un CHECK (erreur 1901).
 CREATE TABLE PATIENT (
     id_patient      INT UNSIGNED NOT NULL AUTO_INCREMENT,
     nom_usage       VARCHAR(50)  NOT NULL,
@@ -167,8 +106,6 @@ CREATE TABLE PATIENT (
 
 CREATE INDEX ix_patient_nom ON PATIENT (nom_usage, prenom);
 
--- Couverture complementaire du patient (donnee administrative saisie
--- par la secretaire a la creation de la pre-admission).
 CREATE TABLE PATIENT_MUTUELLE (
     id_patient       INT UNSIGNED NOT NULL,
     id_mutuelle      INT UNSIGNED NOT NULL,
@@ -183,9 +120,6 @@ CREATE TABLE PATIENT_MUTUELLE (
         ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dossier de pre-admission. id_compte_createur trace qui a saisi.
--- Les colonnes de validation administrative (statut_prise_en_charge,
--- id_compte_valideur, date_validation) seront AJOUTEES par le script 04.
 CREATE TABLE PRE_ADMISSION (
     id_pre_admission            INT UNSIGNED NOT NULL AUTO_INCREMENT,
     date_creation               DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -211,20 +145,6 @@ CREATE INDEX ix_pre_admission_patient ON PRE_ADMISSION (id_patient);
 CREATE INDEX ix_pre_admission_service ON PRE_ADMISSION (id_service, statut);
 CREATE INDEX ix_pre_admission_date    ON PRE_ADMISSION (date_hospitalisation_prevue);
 
-
--- =====================================================================
--- 4. VUE DE CONNEXION
---    Une ligne par profil ACTUELLEMENT utilisable par un compte.
---    Le PHP de login fait :
---      SELECT * FROM V_CONNEXION WHERE identifiant = ?
---    puis password_verify($mdp, mot_de_passe_hash).
---    Aucune ligne = compte inconnu, desactive, personnel sorti ou
---    aucune habilitation valide : dans tous les cas, acces refuse.
---    Plusieurs lignes = plusieurs profils (ex. MEDECIN + CHEF_SERVICE).
---    Les regles d'acces vivent ici et non dans chaque page PHP : les
---    applications 1 et 2 appelleront la meme vue.
--- =====================================================================
-
 CREATE VIEW V_CONNEXION AS
 SELECT
     c.id_compte,
@@ -246,17 +166,3 @@ WHERE c.actif = 1
   AND h.date_debut <= CURDATE()
   AND (h.date_fin IS NULL OR h.date_fin >= CURDATE());
 
-
--- =====================================================================
--- 5. COMPTE MARIADB DE L'APPLICATION (a faire par le groupe SISR)
--- =====================================================================
--- Le PHP ne se connecte jamais en root. A remplacer : <mot_de_passe>
--- et l'hote (le serveur web, pas '%').
---
--- CREATE USER 'app_lpfh'@'192.168.20.%' IDENTIFIED BY '<mot_de_passe>';
--- GRANT SELECT, INSERT, UPDATE, DELETE ON lpfh.* TO 'app_lpfh'@'192.168.20.%';
--- FLUSH PRIVILEGES;
---
--- Quand le journal d'audit sera ajoute (script 06), on retirera
--- UPDATE et DELETE sur JOURNAL_AUDIT a ce compte.
--- =====================================================================

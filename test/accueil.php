@@ -1,7 +1,4 @@
 <?php
-// Accueil propre au profil actif : le menu est construit à partir de
-// PAGES (inc/droits.php). Les écrans hors profil restent affichés en
-// hachuré pour rendre la restriction visible (fil rouge RGPD).
 require_once __DIR__ . '/inc/auth.php';
 $u = exiger_connexion();
 $profil = $u['profil_actif'];

@@ -1,34 +1,17 @@
 <?php
-// =====================================================================
-// Création d'une pré-admission par la secrétaire médicale (US-02,
-// couverture saisie à la création : US-03).
-// Logique isolée de l'écran pour que recette.php puisse la tester.
-//
-// Règles appliquées (toutes vérifiées CÔTÉ SERVEUR, même si le
-// formulaire HTML a déjà des « required ») :
-//   - champs obligatoires du dictionnaire de données ;
-//   - date de naissance dans le passé et >= 01/01/1900
-//     (MariaDB refuse CURRENT_DATE dans un CHECK : contrôle en PHP) ;
-//   - code postal sur 5 chiffres ; NIR sur 15 chiffres, 1er chiffre
-//     cohérent avec le sexe (pas de contrôle de clé : les NIR du jeu
-//     d'essai sont fictifs et n'ont pas de clé valide) ;
-//   - date d'hospitalisation prévue postérieure à aujourd'hui ;
-//   - si une mutuelle est choisie : n° d'adhérent obligatoire ;
-//   - service = service de la secrétaire connectée (elle ne voit que
-//     les dossiers de son service, cf. preadmissions_visibles()).
-// =====================================================================
 require_once __DIR__ . '/bdd.php';
+require_once __DIR__ . '/journal.php';
 
-/** Champs du formulaire (nom du champ POST => valeur par défaut). */
 const CHAMPS_PREADMISSION = [
     'nom_usage' => '', 'nom_naissance' => '', 'prenom' => '', 'date_naissance' => '',
-    'sexe' => '', 'num_secu' => '',
+    'sexe' => '', 'genre' => '', 'genre_precision' => '', 'num_secu' => '',
     'adresse' => '', 'code_postal' => '', 'ville' => '', 'telephone' => '', 'email' => '',
     'date_hospitalisation_prevue' => '', 'motif' => '',
     'id_mutuelle' => '', 'num_adherent' => '', 'date_fin_droits' => '',
 ];
 
-/** Récupère les champs connus dans $_POST (chaînes, espaces retirés). */
+const GENRES = ['HOMME' => 'Homme', 'FEMME' => 'Femme', 'AUTRE' => 'Autre'];
+
 function saisie_preadmission(array $post): array
 {
     $s = [];
@@ -38,7 +21,6 @@ function saisie_preadmission(array $post): array
     return $s;
 }
 
-/** Date AAAA-MM-JJ valide (refuse 2026-02-31) ou null. */
 function date_valide(string $texte): ?DateTimeImmutable
 {
     $d = DateTimeImmutable::createFromFormat('!Y-m-d', $texte);
@@ -50,17 +32,12 @@ function mutuelles(): array
     return bdd()->query('SELECT id_mutuelle, nom_mutuelle FROM MUTUELLE ORDER BY nom_mutuelle')->fetchAll();
 }
 
-/**
- * Valide la saisie. Retourne [données normalisées prêtes pour la base,
- * erreurs indexées par nom de champ].
- */
 function valider_preadmission(array $s, ?DateTimeImmutable $aujourdhui = null): array
 {
     $aujourdhui ??= new DateTimeImmutable('today');
     $err = [];
     $d = [];
 
-    // --- 1. Identité -------------------------------------------------
     $re_nom = '/^\p{L}[\p{L} \'\-]*$/u';
     foreach (['nom_usage' => "Nom d'usage", 'nom_naissance' => 'Nom de naissance', 'prenom' => 'Prénom'] as $c => $lib) {
         if ($s[$c] === '') {
@@ -92,6 +69,18 @@ function valider_preadmission(array $s, ?DateTimeImmutable $aujourdhui = null): 
     }
     $d['sexe'] = $s['sexe'];
 
+    if ($s['genre'] !== '' && !isset(GENRES[$s['genre']])) {
+        $err['genre'] = 'Genre inconnu.';
+    }
+    $d['genre'] = isset(GENRES[$s['genre']]) ? $s['genre'] : null;
+    $d['genre_precision'] = null;
+    if ($d['genre'] === 'AUTRE' && $s['genre_precision'] !== '') {
+        if (mb_strlen($s['genre_precision']) > 50) {
+            $err['genre_precision'] = 'Précision limitée à 50 caractères.';
+        }
+        $d['genre_precision'] = $s['genre_precision'];
+    }
+
     $nir = preg_replace('/\s+/', '', $s['num_secu']);
     if ($nir !== '') {
         if (!preg_match('/^\d{15}$/', $nir)) {
@@ -103,7 +92,6 @@ function valider_preadmission(array $s, ?DateTimeImmutable $aujourdhui = null): 
     }
     $d['num_secu'] = $nir === '' ? null : $nir;
 
-    // --- 2. Coordonnées ----------------------------------------------
     if ($s['adresse'] === '') {
         $err['adresse'] = 'Adresse obligatoire.';
     } elseif (mb_strlen($s['adresse']) > 150) {
@@ -134,7 +122,6 @@ function valider_preadmission(array $s, ?DateTimeImmutable $aujourdhui = null): 
     }
     $d['email'] = $s['email'] === '' ? null : mb_strtolower($s['email']);
 
-    // --- 3. Hospitalisation ------------------------------------------
     $hospi = date_valide($s['date_hospitalisation_prevue']);
     if ($s['date_hospitalisation_prevue'] === '') {
         $err['date_hospitalisation_prevue'] = "Date d'hospitalisation obligatoire.";
@@ -152,7 +139,6 @@ function valider_preadmission(array $s, ?DateTimeImmutable $aujourdhui = null): 
     }
     $d['motif'] = $s['motif'];
 
-    // --- 4. Couverture -----------------------------------------------
     $d['id_mutuelle'] = null;
     $d['num_adherent'] = null;
     $d['date_fin_droits'] = null;
@@ -177,10 +163,6 @@ function valider_preadmission(array $s, ?DateTimeImmutable $aujourdhui = null): 
     return [$d, $err];
 }
 
-/**
- * Patients déjà connus qui ressemblent à la saisie, pour éviter les
- * doublons : même NIR, ou même nom d'usage + prénom + date de naissance.
- */
 function patients_similaires(array $d): array
 {
     $req = bdd()->prepare(
@@ -195,12 +177,6 @@ function patients_similaires(array $d): array
     return $req->fetchAll();
 }
 
-/**
- * Enregistre la pré-admission dans une transaction unique.
- * $id_patient_existant : rattache le dossier à un patient déjà connu
- * (ses coordonnées ne sont pas modifiées), null = nouveau patient.
- * Retourne l'id de la pré-admission créée.
- */
 function creer_preadmission(array $d, int $id_service, int $id_compte, ?int $id_patient_existant = null): int
 {
     $pdo = bdd();
@@ -208,11 +184,12 @@ function creer_preadmission(array $d, int $id_service, int $id_compte, ?int $id_
     try {
         if ($id_patient_existant === null) {
             $pdo->prepare(
-                'INSERT INTO PATIENT (nom_usage, nom_naissance, prenom, date_naissance, sexe,
+                'INSERT INTO PATIENT (nom_usage, nom_naissance, prenom, date_naissance, sexe, genre, genre_precision,
                                       adresse, code_postal, ville, telephone, email, num_secu)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
                 $d['nom_usage'], $d['nom_naissance'], $d['prenom'], $d['date_naissance'], $d['sexe'],
+                $d['genre'], $d['genre_precision'],
                 $d['adresse'], $d['code_postal'], $d['ville'], $d['telephone'], $d['email'], $d['num_secu'],
             ]);
             $id_patient = (int) $pdo->lastInsertId();
@@ -221,7 +198,6 @@ function creer_preadmission(array $d, int $id_service, int $id_compte, ?int $id_
         }
 
         if ($d['id_mutuelle'] !== null) {
-            // Mutuelle déjà connue pour ce patient : on met à jour l'adhésion.
             $pdo->prepare(
                 'INSERT INTO PATIENT_MUTUELLE (id_patient, id_mutuelle, num_adherent, date_fin_droits)
                  VALUES (?, ?, ?, ?)
@@ -237,7 +213,9 @@ function creer_preadmission(array $d, int $id_service, int $id_compte, ?int $id_
         )->execute([$d['date_hospitalisation_prevue'], $d['motif'], $id_patient, $id_service, $id_compte]);
         $id = (int) $pdo->lastInsertId();
 
-        // TODO script 06 : tracer la création dans JOURNAL_AUDIT.
+        journaliser('CREATION_PRE_ADMISSION', 'SUCCES', [
+            'type_objet' => 'PRE_ADMISSION', 'id_objet' => $id, 'id_patient' => $id_patient, 'id_compte' => $id_compte,
+        ]);
         $pdo->commit();
         return $id;
     } catch (Throwable $ex) {

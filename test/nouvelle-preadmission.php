@@ -1,18 +1,13 @@
 <?php
-// Création d'une pré-admission — profil secrétaire médicale (US-02, US-03).
-// Parcours en deux temps, comme la maquette :
-//   1. saisie (identité, coordonnées, hospitalisation, couverture) ;
-//   2. récapitulatif + contrôle des doublons patient, puis confirmation.
-// Chaque POST est revalidé côté serveur, y compris la confirmation.
 require_once __DIR__ . '/inc/auth.php';
 require_once __DIR__ . '/inc/preadmission.php';
 
 $u = exiger_page('nouvelle-preadmission');
 
-$s = CHAMPS_PREADMISSION;     // valeurs saisies (chaînes brutes)
-$err = [];                    // erreurs par champ
+$s = CHAMPS_PREADMISSION;
+$err = [];
 $erreur_globale = '';
-$etape = 'saisie';            // saisie | recap
+$etape = 'saisie';
 $similaires = [];
 $d = [];
 
@@ -30,15 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $similaires = patients_similaires($d);
             $meme_nir = array_values(array_filter($similaires, fn($p) => $p['meme_nir']));
 
-            // Un NIR identique ne peut désigner qu'un seul patient : si l'identité
-            // saisie ne correspond pas, c'est une erreur de saisie à corriger.
             if ($meme_nir && ($meme_nir[0]['nom_usage'] !== $d['nom_usage'] || $meme_nir[0]['date_naissance'] !== $d['date_naissance'])) {
                 $err['num_secu'] = 'Ce numéro de sécurité sociale est déjà attribué à un autre patient ('
                     . $meme_nir[0]['nom_usage'] . ' ' . $meme_nir[0]['prenom'] . ', né(e) le '
                     . date_fr($meme_nir[0]['date_naissance']) . ').';
                 $erreur_globale = 'La pré-admission n\'est pas enregistrée : corrigez les champs signalés.';
             } elseif ($action === 'enregistrer') {
-                // Choix du patient : imposé si même NIR, sinon celui coché au récapitulatif.
                 $choix = $_POST['patient'] ?? 'nouveau';
                 $ids_similaires = array_map('strval', array_column($similaires, 'id_patient'));
                 if ($meme_nir) {
@@ -73,7 +65,6 @@ foreach ($liste_mutuelles as $m) {
     }
 }
 
-/** Champ de formulaire avec son message d'erreur éventuel. */
 function champ(string $nom, string $libelle, array $s, array $err, bool $obli = false, string $type = 'text', string $attrs = '', string $classe = ''): void
 {
     $invalide = isset($err[$nom]) ? ' class="invalide" aria-invalid="true"' : '';
@@ -103,16 +94,11 @@ entete('Nouvelle pré-admission', $u,
   <div class="etape <?= $etape === 'recap' ? 'active' : '' ?>">5. Récapitulatif</div>
 </div>
 
-<div class="rgpd">
-  <strong>RGPD &mdash;</strong> ce profil ne saisit aucune donnée de santé. Le volet médical (antécédents, allergies,
-  traitements, avis pré-opératoire) est réservé au médecin. Les champs marqués <span class="obli">*</span> sont obligatoires.
-  La création sera tracée dans le journal d'audit (script 06).
-</div>
+<p class="note">Les champs marqués <span class="obli">*</span> sont obligatoires.</p>
 
 <?php if ($erreur_globale): ?><div class="erreur"><?= e($erreur_globale) ?></div><?php endif; ?>
 
 <?php if ($etape === 'saisie'): ?>
-<!-- ============================ SAISIE ============================ -->
 <form method="post" novalidate>
   <input type="hidden" name="csrf" value="<?= e(jeton_csrf()) ?>">
   <input type="hidden" name="action" value="verifier">
@@ -133,6 +119,27 @@ entete('Nouvelle pré-admission', $u,
         </select>
         <?php if (isset($err['sexe'])): ?><span class="err-champ"><?= e($err['sexe']) ?></span><?php endif; ?>
       </div>
+      <div class="champ">
+        <label for="genre">Genre <span class="facultatif">(facultatif)</span></label>
+        <select id="genre" name="genre"<?= isset($err['genre']) ? ' class="invalide"' : '' ?>>
+          <option value="">— non renseigné —</option>
+          <?php foreach (GENRES as $code => $lib): ?>
+            <option value="<?= $code ?>"<?= $s['genre'] === $code ? ' selected' : '' ?>><?= $lib ?></option>
+          <?php endforeach; ?>
+        </select>
+        <?php if (isset($err['genre'])): ?><span class="err-champ"><?= e($err['genre']) ?></span><?php endif; ?>
+      </div>
+      <div class="champ" id="champ-genre-precision"<?= $s['genre'] === 'AUTRE' ? '' : ' hidden' ?>>
+        <label for="genre_precision">Précision du genre <span class="facultatif">(facultatif)</span></label>
+        <input id="genre_precision" name="genre_precision" maxlength="50" value="<?= e($s['genre_precision']) ?>"
+               placeholder="Comme le patient le déclare"<?= isset($err['genre_precision']) ? ' class="invalide"' : '' ?>>
+        <?php if (isset($err['genre_precision'])): ?><span class="err-champ"><?= e($err['genre_precision']) ?></span><?php endif; ?>
+      </div>
+      <script>
+        document.getElementById('genre').addEventListener('change', function () {
+          document.getElementById('champ-genre-precision').hidden = this.value !== 'AUTRE';
+        });
+      </script>
       <?php champ('num_secu', 'N° de sécurité sociale (15 chiffres)', $s, $err, false, 'text', 'inputmode="numeric" maxlength="21" placeholder="2 78 04 59 122 034 21"'); ?>
     </div>
     <p class="note">Avant l'enregistrement, l'application recherche les patients déjà connus (même NIR, ou même nom, prénom et date de naissance) pour éviter les doublons.</p>
@@ -194,7 +201,6 @@ entete('Nouvelle pré-admission', $u,
 </form>
 
 <?php else: ?>
-<!-- ========================= RÉCAPITULATIF ======================== -->
 <form method="post">
   <input type="hidden" name="csrf" value="<?= e(jeton_csrf()) ?>">
   <?php foreach ($s as $champ_nom => $valeur): ?>
@@ -230,6 +236,7 @@ entete('Nouvelle pré-admission', $u,
       <tr><td>Patient</td><td><strong><?= e($d['nom_usage'] . ' ' . $d['prenom']) ?></strong>
         <?= $d['nom_naissance'] !== $d['nom_usage'] ? '(né(e) ' . e($d['nom_naissance']) . ')' : '' ?></td></tr>
       <tr><td>Date de naissance &middot; sexe</td><td><?= e(date_fr($d['date_naissance'])) ?> &middot; <?= e($d['sexe']) ?></td></tr>
+      <tr><td>Genre</td><td><?= $d['genre'] ? e(GENRES[$d['genre']] . ($d['genre_precision'] ? ' (' . $d['genre_precision'] . ')' : '')) : 'Non renseigné' ?></td></tr>
       <tr><td>N° de sécurité sociale</td><td><?= $d['num_secu'] ? e($d['num_secu']) : '<em>non renseigné</em>' ?></td></tr>
       <tr><th colspan="2">Coordonnées</th></tr>
       <tr><td>Adresse</td><td><?= e($d['adresse'] . ', ' . $d['code_postal'] . ' ' . $d['ville']) ?></td></tr>

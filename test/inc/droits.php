@@ -1,15 +1,4 @@
 <?php
-// =====================================================================
-// Écrans de l'application et profils autorisés.
-// C'est la SEULE table de droits du code : chaque page appelle
-// exiger_page('<code>') et le menu d'accueil est construit à partir
-// d'ici. Traduction de la matrice des rôles et privilèges (document
-// de découpage des missions), limitée à l'application 1.
-//
-// etat : 'dispo'    = écran branché sur la base
-//        autre texte = écran pas encore développé (sprint prévu)
-// =====================================================================
-
 const LIBELLES_PROFILS = [
     'SECRETAIRE_MEDICALE' => 'Secrétaire médicale',
     'MEDECIN'             => 'Médecin',
@@ -36,23 +25,23 @@ const PAGES = [
     'volet-medical' => [
         'titre'   => 'Volet médical',
         'desc'    => 'Antécédents, allergies, traitements, avis pré-op (US-05, US-06)',
-        'url'     => 'page.php?p=volet-medical',
+        'url'     => 'volet-medical.php',
         'profils' => ['MEDECIN'],
-        'etat'    => 'Sprint 4',
+        'etat'    => 'dispo',
     ],
     'prise-en-charge' => [
         'titre'   => 'Validation prise en charge',
         'desc'    => 'Vérification assurance / mutuelle (US-07, US-08)',
-        'url'     => 'page.php?p=prise-en-charge',
+        'url'     => 'prise-en-charge.php',
         'profils' => ['ADMINISTRATIF'],
-        'etat'    => 'Sprint 4',
+        'etat'    => 'dispo',
     ],
     'occupation' => [
         'titre'   => "Taux d'occupation",
         'desc'    => 'Chambres par service sur une période (US-09)',
-        'url'     => 'page.php?p=occupation',
+        'url'     => 'occupation.php',
         'profils' => ['ADMINISTRATIF'],
-        'etat'    => 'Sprint 4',
+        'etat'    => 'dispo',
     ],
     'planning-service' => [
         'titre'   => 'Planning du service',
@@ -71,9 +60,9 @@ const PAGES = [
     'audit' => [
         'titre'   => "Journaux d'audit",
         'desc'    => 'Traçabilité des accès aux données sensibles (US-12)',
-        'url'     => 'page.php?p=audit',
+        'url'     => 'audit.php',
         'profils' => ['INFORMATICIEN_ADMIN'],
-        'etat'    => 'Sprint 4',
+        'etat'    => 'dispo',
     ],
 ];
 

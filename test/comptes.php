@@ -1,7 +1,4 @@
 <?php
-// Comptes et habilitations — informaticien admin uniquement (US-10, US-11).
-// Lecture seule pour l'instant : création / désactivation / révocation
-// arrivent au Sprint 4. Aucune donnée patient sur cet écran.
 require_once __DIR__ . '/inc/auth.php';
 $u = exiger_page('comptes');
 
@@ -26,11 +23,6 @@ entete('Comptes et habilitations', $u, '<a href="accueil.php">Accueil</a> &rsaqu
 ?>
 <h1>Comptes et habilitations</h1>
 <p class="sous-titre"><?= count($comptes) ?> comptes &middot; lecture seule (gestion au Sprint 4)</p>
-
-<div class="rgpd">
-  <strong>RGPD &mdash;</strong> la DSI gère les accès mais n'a <strong>aucun accès fonctionnel</strong> aux données patients.
-  Toute action sur un compte sera journalisée.
-</div>
 
 <section class="carte">
   <table>

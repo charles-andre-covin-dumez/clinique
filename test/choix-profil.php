@@ -1,7 +1,4 @@
 <?php
-// Choix du profil quand un compte en a plusieurs (ex. chef de service =
-// MEDECIN + CHEF_SERVICE). Les droits appliqués sont ceux du profil
-// ACTIF uniquement, jamais la somme des profils.
 require_once __DIR__ . '/inc/auth.php';
 
 $u = utilisateur();
@@ -12,7 +9,7 @@ if ($u === null) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifier_csrf()) {
     $choix = $_POST['profil'] ?? '';
-    if (in_array($choix, $u['profils'], true)) {   // jamais un profil que le compte n'a pas
+    if (in_array($choix, $u['profils'], true)) {
         $_SESSION['profil_actif'] = $choix;
         header('Location: accueil.php');
         exit;
